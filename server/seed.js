@@ -1,7 +1,7 @@
 require('dotenv').config();
+const crypto = require('crypto');
 const dns = require('dns');
 const mongoose = require('mongoose');
-const Admin = require('./models/Admin');
 const Branch = require('./models/Branch');
 const Player = require('./models/Player');
 
@@ -10,19 +10,7 @@ if (process.env.DNS_SERVERS) dns.setServers(process.env.DNS_SERVERS.split(','));
 (async () => {
   await mongoose.connect(process.env.MONGO_URI);
 
-  const email = (process.env.ADMIN_EMAIL || '').toLowerCase();
-  const password = process.env.ADMIN_PASSWORD;
-  if (!email || !password) {
-    console.error('Set ADMIN_EMAIL and ADMIN_PASSWORD in server/.env first');
-    process.exit(1);
-  }
-
-  if (!(await Admin.findOne({ email }))) {
-    await Admin.create({ name: 'Owner', email, password, role: 'admin' });
-    console.log('Admin created:', email);
-  } else {
-    console.log('Admin already exists, skipped');
-  }
+  console.log('Admin seeding disabled: create the owner via /admin/setup (one-time).');
 
   if ((await Branch.countDocuments()) === 0) {
     await Branch.insertMany([
@@ -66,7 +54,7 @@ if (process.env.DNS_SERVERS) dns.setServers(process.env.DNS_SERVERS.split(','));
   }
 
   if ((await Player.countDocuments()) === 0) {
-    await Player.insertMany([
+    const samplePlayers = [
       {
         name: 'Arjun Mehta',
         category: 'champion',
@@ -171,7 +159,8 @@ if (process.env.DNS_SERVERS) dns.setServers(process.env.DNS_SERVERS.split(','));
         matchesWon: 24,
         bio: 'Fast-improving regular who trains twice a week and never misses a league night.'
       }
-    ]);
+    ].map((p) => ({ ...p, code: 'SR-' + crypto.randomBytes(4).toString('hex').toUpperCase() }));
+    await Player.insertMany(samplePlayers);
     console.log('Sample players inserted');
   } else {
     console.log('Players already exist, skipped');

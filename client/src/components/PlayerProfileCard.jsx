@@ -54,6 +54,7 @@ export default function PlayerProfileCard({ player, active, onActivate, onDeacti
     <article
       ref={cardRef}
       className={`ppc-card${active ? ' is-active' : ''}`}
+      data-reveal="zoom"
       style={{ '--accent': player.accent || 'var(--neon)' }}
       tabIndex={0}
       aria-label={`${player.name}, ${player.subtitle}`}
@@ -76,7 +77,7 @@ export default function PlayerProfileCard({ player, active, onActivate, onDeacti
         <motion.div
           className="ppc-portrait-layer"
           style={{ zIndex: active ? 10 : 3 }}
-          animate={active && !reduced ? { y: -12, x: '-34%', scale: 0.22, rotateX: 0 } : { y: 0, x: 0, scale: 1, rotateX: 0 }}
+          animate={active && !reduced ? { y: -10, x: '-28%', scale: 0.22, rotateX: 0 } : { y: 0, x: 0, scale: 1, rotateX: 0 }}
           transition={{ type: 'spring', stiffness: 190, damping: 22, mass: 0.75 }}
         >
           {player.photo && !imgFailed ? (

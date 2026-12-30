@@ -11,12 +11,12 @@ const fallbackDocs = [
 function toCard(doc, index) {
   const isChampion = doc.category === 'champion';
   return {
-    id: doc._id || `${doc.category || 'player'}-${doc.name}-${index}`,
+    id: doc._id || doc.code || `${doc.category || 'player'}-${doc.name}-${index}`,
     name: doc.name,
     photo: doc.photo || '',
     transparentPortrait: !!doc.transparentPortrait,
-    chip: isChampion ? 'HALL OF FAME' : 'THE SQUAD',
-    badge: isChampion ? `${Number(doc.trophies) || 0} Trophies` : (doc.rank || 'Member'),
+    chip: doc.chip || (isChampion ? 'HALL OF FAME' : 'THE SQUAD'),
+    badge: doc.badge || (isChampion ? `${Number(doc.trophies) || 0} Trophies` : (doc.rank || 'Member')),
     subtitle: isChampion ? (doc.title || 'Club Champion') : (doc.specialty || doc.title || 'Club Player'),
     accent: isChampion ? 'var(--gold)' : 'var(--neon)',
     ghostText: String(isChampion ? (Number(doc.trophies) || 0) : (Number(doc.highestBreak) || 0)),
@@ -57,9 +57,9 @@ export function PlayersSection() {
   return (
     <div id="players">
       <section className="section">
-        <p className="sub-top">HALL OF FAME</p>
-        <h2>Our Champions</h2>
-        <p className="muted ppc-intro">Hover or tap a player to bring their portrait forward and reveal club stats.</p>
+        <p className="sub-top" data-reveal>HALL OF FAME</p>
+        <h2 data-reveal>Our Champions</h2>
+        <p className="muted ppc-intro" data-reveal>Hover or tap a player to bring their portrait forward and reveal club stats.</p>
         <div className="ppc-grid">
           {championCards.map((card) => (
             <PlayerProfileCard
@@ -75,9 +75,9 @@ export function PlayersSection() {
       </section>
 
       <section className="section">
-        <p className="sub-top">THE SQUAD</p>
-        <h2>Our Players</h2>
-        <p className="muted ppc-intro">Hover or tap a player to bring their portrait forward and reveal club stats.</p>
+        <p className="sub-top" data-reveal>THE SQUAD</p>
+        <h2 data-reveal>Our Players</h2>
+        <p className="muted ppc-intro" data-reveal>Hover or tap a player to bring their portrait forward and reveal club stats.</p>
         <div className="ppc-grid">
           {playerCards.map((card) => (
             <PlayerProfileCard
@@ -93,11 +93,11 @@ export function PlayersSection() {
       </section>
 
       <section className="section">
-        <p className="sub-top">FROM THE TABLE</p>
-        <h2>Testimonials</h2>
+        <p className="sub-top" data-reveal>FROM THE TABLE</p>
+        <h2 data-reveal>Testimonials</h2>
         <div className="champ-grid">
           {testimonials.map((t) => (
-            <article key={t.name} className="card testimonial-card">
+            <article key={t.name} className="card testimonial-card" data-reveal="zoom">
               <div className="card-body">
                 <Stars count={t.rating} />
                 <p className="quote">“{t.quote}”</p>

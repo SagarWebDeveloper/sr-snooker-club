@@ -6,6 +6,7 @@ import { BranchesSection } from './Branches.jsx';
 import { OwnerSection } from './Owner.jsx';
 import { PlayersSection } from './Players.jsx';
 import { ContactSection } from './Contact.jsx';
+import { GallerySection } from './Gallery.jsx';
 
 function Counter({ to, label }) {
   const [n, setN] = useState(0);
@@ -22,7 +23,7 @@ function Counter({ to, label }) {
   }, [to]);
 
   return (
-    <div className="stat">
+    <div className="stat" data-reveal="zoom">
       <span>{n}</span>
       <p className="muted">{label}</p>
     </div>
@@ -88,6 +89,7 @@ export default function Home() {
       <BranchesSection />
       <OwnerSection />
       <PlayersSection />
+      <GallerySection />
       <ContactSection />
     </>
   );

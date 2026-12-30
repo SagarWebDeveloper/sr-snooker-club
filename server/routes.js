@@ -1,12 +1,32 @@
+﻿const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const Branch = require('./models/Branch');
 const Enquiry = require('./models/Enquiry');
 const Admin = require('./models/Admin');
 const Player = require('./models/Player');
+const GalleryImage = require('./models/GalleryImage');
+const PasswordResetOtp = require('./models/PasswordResetOtp');
+const AdminAuthLog = require('./models/AdminAuthLog');
 const requireAdmin = require('./middleware/auth');
+const { generateOtp, hashValue, safeEqual, maskEmail, maskPhone, normalizePhone } = require('./services/otp');
+const { sendPasswordResetOtp } = require('./services/mailer');
+const { sendPasswordResetOtpSms } = require('./services/sms');
+const setupService = require('./services/setup');
+const devOtp = require('./services/devOtp');
+const {
+  validateFullName,
+  validateEmail,
+  validateIndianMobile,
+  validatePassword
+} = require('./services/validation');
 
 const router = express.Router();
+const OTP_EXP_MIN = 10;
+const RESET_EXP_MIN = 15;
+const MAX_ATTEMPTS = 5;
+const RESEND_COOLDOWN_MS = 60 * 1000;
+const GENERIC_OTP_MSG = 'If an admin account matches those details, an OTP has been sent.';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -19,10 +39,54 @@ const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 const slugify = (s) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') + '-' + Date.now().toString(36);
 
+const publicProfileFields = ['name', 'email', 'avatar', 'tagline', 'bio', 'quote', 'address', 'shopNumber', 'phone'];
+
+function profilePayload(admin) {
+  return {
+    id: String(admin._id),
+    name: admin.name || '',
+    email: admin.email || '',
+    phone: admin.phone || '',
+    avatar: admin.avatar || '',
+    address: admin.address || '',
+    shopNumber: admin.shopNumber || '',
+    emergencyContact: admin.emergencyContact || '',
+    tagline: admin.tagline || '',
+    bio: admin.bio || '',
+    quote: admin.quote || '',
+    role: admin.role || 'admin'
+  };
+}
+
+function publicProfilePayload(admin) {
+  const full = profilePayload(admin);
+  const out = {};
+  publicProfileFields.forEach((key) => { out[key] = full[key]; });
+  return out;
+}
+
+function cleanText(value, max, label) {
+  const s = str(value);
+  if (s.length > max) throw Object.assign(new Error(`${label} must be ${max} characters or fewer`), { status: 400 });
+  return s;
+}
+
+function cleanImage(value, required = false) {
+  const s = str(value);
+  if (!s) {
+    if (required) throw Object.assign(new Error('Please upload an image'), { status: 400 });
+    return '';
+  }
+  if (s.length > 2500000) throw Object.assign(new Error('Image must be under 2 MB'), { status: 400 });
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(s)) return s;
+  if (/^https?:\/\/\S+$/i.test(s) && s.length <= 1000) return s;
+  throw Object.assign(new Error('Please upload a PNG, JPG, WebP or GIF image'), { status: 400 });
+}
+
 function branchInput(b = {}) {
   return {
     name: str(b.name),
-    image: str(b.image),
+    image: cleanImage(b.image),
     address: str(b.address),
     phone: str(b.phone),
     whatsapp: str(b.whatsapp),
@@ -35,6 +99,113 @@ function branchInput(b = {}) {
   };
 }
 
+function reqMeta(req) {
+  return { ip: req.ip || '', userAgent: str(req.headers['user-agent']).slice(0, 300) };
+}
+
+async function logAuth({ adminId = null, action, channel = '', status = 'success', destinationMasked = '', req, meta = {} }) {
+  try {
+    const m = req ? reqMeta(req) : { ip: '', userAgent: '' };
+    await AdminAuthLog.create({ adminId, action, channel, status, destinationMasked, ip: m.ip, userAgent: m.userAgent, meta });
+  } catch (e) {
+    console.error('Auth log failed:', e.message);
+  }
+}
+
+function signResetToken(adminId, otpId) {
+  return jwt.sign({ id: String(adminId), otpId: String(otpId), purpose: 'admin-password-reset' }, process.env.JWT_SECRET, {
+    expiresIn: `${RESET_EXP_MIN}m`
+  });
+}
+
+function verifyResetToken(token) {
+  const payload = jwt.verify(token, process.env.JWT_SECRET);
+  if (payload.purpose !== 'admin-password-reset' || !payload.id || !payload.otpId) {
+    const err = new Error('Invalid reset session');
+    err.status = 401;
+    throw err;
+  }
+  return payload;
+}
+
+async function findAdminForReset({ channel, email, phone }) {
+  if (channel === 'email') {
+    const e = str(email).toLowerCase();
+    if (!isEmail(e)) return { error: 'Valid email is required' };
+    const admin = await Admin.findOne({ email: e });
+    return { admin, destination: e, destinationMasked: maskEmail(e) };
+  }
+  if (channel === 'mobile') {
+    const p = normalizePhone(phone);
+    if (p.length < 8) return { error: 'Valid mobile number is required' };
+    const admin = await Admin.findOne({ phone: p });
+    return { admin, destination: p, destinationMasked: maskPhone(p) };
+  }
+  return { error: 'Invalid channel' };
+}
+
+// ---------- DEV-ONLY OTP PREVIEW ----------
+router.get('/auth/dev-otps', wrap(async (req, res) => {
+  if (!devOtp.isEnabled()) return res.status(404).json({ success: false, message: 'Not found' });
+  const all = devOtp.latest().slice().reverse();
+  res.json({
+    success: true,
+    devPreview: true,
+    email: all.find((x) => x.channel === 'email' && x.purpose === 'admin-setup') || null,
+    mobile: all.find((x) => x.channel === 'mobile' && x.purpose === 'admin-setup') || null,
+    reset: all.find((x) => x.purpose === 'password-reset') || null
+  });
+}));
+
+// ---------- FIRST-TIME OWNER SETUP ----------
+router.get('/auth/setup-status', wrap(async (req, res) => {
+  const setupRequired = await setupService.isSetupRequired();
+  res.json({ success: true, setupRequired });
+}));
+
+router.post('/auth/setup-request-otp', wrap(async (req, res) => {
+  const name = validateFullName(req.body.name);
+  if (name.error) return res.status(400).json({ success: false, message: name.error });
+  const email = validateEmail(req.body.email);
+  if (email.error) return res.status(400).json({ success: false, message: email.error });
+  const phone = validateIndianMobile(req.body.phone);
+  if (phone.error) return res.status(400).json({ success: false, message: phone.error });
+  const password = validatePassword(req.body.password, req.body.confirmPassword);
+  if (password.error) return res.status(400).json({ success: false, message: password.error });
+
+  if (await Admin.exists({ email: email.value })) {
+    return res.status(409).json({ success: false, message: 'This email is already registered.' });
+  }
+  if (await Admin.exists({ phone: phone.value })) {
+    return res.status(409).json({ success: false, message: 'This mobile number is already registered.' });
+  }
+
+  const result = await setupService.requestOtp({
+    input: { name: name.value, email: email.value, phone: phone.value, password: password.value },
+    req
+  });
+  res.status(result.status).json(result.body);
+}));
+
+router.post('/auth/setup-resend-otp', wrap(async (req, res) => {
+  const sessionId = str(req.body.sessionId);
+  if (!sessionId) return res.status(400).json({ success: false, message: 'Setup session is required.' });
+  const result = await setupService.resendOtp({ sessionId, channel: str(req.body.channel), req });
+  res.status(result.status).json(result.body);
+}));
+
+router.post('/auth/setup', wrap(async (req, res) => {
+  const sessionId = str(req.body.sessionId);
+  if (!sessionId) return res.status(400).json({ success: false, message: 'Setup session is required.' });
+  const emailOtp = req.body.emailOtp !== undefined ? str(req.body.emailOtp) : undefined;
+  const mobileOtp = req.body.mobileOtp !== undefined ? str(req.body.mobileOtp) : undefined;
+  if (emailOtp === undefined && mobileOtp === undefined) {
+    return res.status(400).json({ success: false, message: 'Enter the email and mobile OTPs.' });
+  }
+  const result = await setupService.verifyAndCreate({ sessionId, emailOtp, mobileOtp, req });
+  res.status(result.status).json(result.body);
+}));
+
 // ---------- AUTH ----------
 router.post('/auth/login', wrap(async (req, res) => {
   const email = str(req.body.email).toLowerCase();
@@ -43,6 +214,7 @@ router.post('/auth/login', wrap(async (req, res) => {
 
   const admin = await Admin.findOne({ email });
   if (!admin || !(await admin.comparePassword(password))) {
+    await logAuth({ adminId: admin ? admin._id : null, action: 'login', channel: 'system', status: 'failure', destinationMasked: maskEmail(email), req });
     return res.status(401).json({ message: 'Invalid email or password' });
   }
 
@@ -51,7 +223,196 @@ router.post('/auth/login', wrap(async (req, res) => {
     process.env.JWT_SECRET,
     { expiresIn: '1d' }
   );
-  res.json({ token, admin: { name: admin.name, email: admin.email } });
+  await logAuth({ adminId: admin._id, action: 'login', channel: 'system', status: 'success', destinationMasked: maskEmail(admin.email), req });
+  res.json({ token, admin: profilePayload(admin) });
+}));
+
+router.get('/auth/me', requireAdmin, wrap(async (req, res) => {
+  const admin = await Admin.findById(req.admin.id);
+  if (!admin) return res.status(404).json({ message: 'Admin account not found' });
+  res.json({ success: true, admin: profilePayload(admin) });
+}));
+
+router.put('/auth/profile', requireAdmin, wrap(async (req, res) => {
+  const admin = await Admin.findById(req.admin.id);
+  if (!admin) return res.status(404).json({ message: 'Admin account not found' });
+  if (Object.prototype.hasOwnProperty.call(req.body, 'email') &&
+      str(req.body.email).toLowerCase() !== admin.email) {
+    return res.status(400).json({ message: 'Email cannot be changed' });
+  }
+  const b = req.body || {};
+  if (Object.prototype.hasOwnProperty.call(b, 'name')) {
+    const nameResult = validateFullName(b.name);
+    if (nameResult.error) return res.status(400).json({ message: nameResult.error });
+    admin.name = nameResult.value;
+  }
+  if (Object.prototype.hasOwnProperty.call(b, 'phone')) {
+    if (str(b.phone)) {
+      const phoneResult = validateIndianMobile(b.phone);
+      if (phoneResult.error) return res.status(400).json({ message: phoneResult.error });
+      admin.phone = phoneResult.value;
+    } else {
+      admin.phone = '';
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(b, 'avatar')) admin.avatar = cleanImage(b.avatar);
+  if (Object.prototype.hasOwnProperty.call(b, 'address')) admin.address = cleanText(b.address, 300, 'Address');
+  if (Object.prototype.hasOwnProperty.call(b, 'shopNumber')) admin.shopNumber = cleanText(b.shopNumber, 60, 'Shop number');
+  if (Object.prototype.hasOwnProperty.call(b, 'emergencyContact')) admin.emergencyContact = cleanText(b.emergencyContact, 120, 'Emergency contact');
+  if (Object.prototype.hasOwnProperty.call(b, 'tagline')) admin.tagline = cleanText(b.tagline, 200, 'Tagline');
+  if (Object.prototype.hasOwnProperty.call(b, 'bio')) admin.bio = cleanText(b.bio, 1200, 'Bio');
+  if (Object.prototype.hasOwnProperty.call(b, 'quote')) admin.quote = cleanText(b.quote, 300, 'Quote');
+  await admin.save();
+  await AdminAuthLog.create({
+    adminId: admin._id,
+    action: 'profile_updated',
+    channel: 'system',
+    status: 'success',
+    ip: req.ip
+  });
+  res.json({ success: true, message: 'Profile updated.', admin: profilePayload(admin) });
+}));
+
+router.get('/owner/profile', wrap(async (req, res) => {
+  const admin = await Admin.findOne().sort({ createdAt: 1 });
+  res.json({ success: true, owner: admin ? publicProfilePayload(admin) : null });
+}));
+
+router.post('/auth/forgot-password', wrap(async (req, res) => {
+  const channel = str(req.body.channel) === 'mobile' ? 'mobile' : str(req.body.channel) === 'email' ? 'email' : '';
+  const { admin, destination, destinationMasked, error } = await findAdminForReset({ channel, email: req.body.email, phone: req.body.phone });
+  if (error) return res.status(400).json({ message: error });
+
+  const generic = { message: GENERIC_OTP_MSG, channel, destinationMasked, expiresInMinutes: OTP_EXP_MIN };
+
+  if (!admin) {
+    await logAuth({ adminId: null, action: 'otp_requested', channel, status: 'failure', destinationMasked, req, meta: { reason: 'account_not_found' } });
+    return res.json(generic);
+  }
+
+  if (channel === 'mobile' && !admin.phone) {
+    await logAuth({ adminId: admin._id, action: 'otp_requested', channel, status: 'failure', destinationMasked, req, meta: { reason: 'mobile_not_set' } });
+    return res.json(generic);
+  }
+
+  const recent = await PasswordResetOtp.findOne({ adminId: admin._id, channel, status: 'pending', createdAt: { $gt: new Date(Date.now() - RESEND_COOLDOWN_MS) } });
+  if (recent) {
+    return res.status(429).json({ message: 'Please wait a minute before requesting another OTP.' });
+  }
+
+  await PasswordResetOtp.updateMany({ adminId: admin._id, channel, status: { $in: ['pending', 'verified'] } }, { $set: { status: 'expired' } });
+
+  const otp = generateOtp();
+  const record = await PasswordResetOtp.create({
+    adminId: admin._id,
+    channel,
+    destinationMasked,
+    destinationHash: hashValue(destination),
+    otpHash: hashValue(otp),
+    expiresAt: new Date(Date.now() + OTP_EXP_MIN * 60 * 1000),
+    maxAttempts: MAX_ATTEMPTS,
+    status: 'pending',
+    ...reqMeta(req)
+  });
+
+  try {
+    if (channel === 'email') await sendPasswordResetOtp({ to: destination, otp, minutes: OTP_EXP_MIN });
+    else await sendPasswordResetOtpSms({ to: destination, otp, minutes: OTP_EXP_MIN });
+    await logAuth({ adminId: admin._id, action: 'otp_requested', channel, status: 'success', destinationMasked, req, meta: { otpId: record._id } });
+    return res.json(generic);
+  } catch (err) {
+    record.status = 'failed';
+    record.lastError = err.message.slice(0, 200);
+    await record.save();
+    await logAuth({ adminId: admin._id, action: 'otp_requested', channel, status: 'failure', destinationMasked, req, meta: { error: err.message } });
+    return res.status(err.status || 500).json({ message: err.status === 503 ? err.message : 'Could not send OTP right now. Please try again later.' });
+  }
+}));
+
+router.post('/auth/verify-otp', wrap(async (req, res) => {
+  const channel = str(req.body.channel) === 'mobile' ? 'mobile' : str(req.body.channel) === 'email' ? 'email' : '';
+  const otp = str(req.body.otp);
+  const { admin, destinationMasked, error } = await findAdminForReset({ channel, email: req.body.email, phone: req.body.phone });
+  if (error) return res.status(400).json({ message: error });
+  if (!/^\d{6}$/.test(otp)) return res.status(400).json({ message: 'Enter the 6-digit OTP' });
+  if (!admin) return res.status(400).json({ message: 'Invalid OTP or request.' });
+
+  const record = await PasswordResetOtp.findOne({ adminId: admin._id, channel, status: 'pending' }).sort({ createdAt: -1 });
+  if (!record) return res.status(400).json({ message: 'Invalid or expired OTP. Request a new one.' });
+  if (record.expiresAt < new Date()) {
+    record.status = 'expired';
+    await record.save();
+    await logAuth({ adminId: admin._id, action: 'otp_failed', channel, status: 'failure', destinationMasked, req, meta: { reason: 'expired' } });
+    return res.status(400).json({ message: 'OTP expired. Request a new one.' });
+  }
+  if (record.attempts >= record.maxAttempts) {
+    record.status = 'blocked';
+    await record.save();
+    return res.status(429).json({ message: 'Too many invalid attempts. Request a new OTP.' });
+  }
+  if (!safeEqual(record.otpHash, hashValue(otp))) {
+    record.attempts += 1;
+    if (record.attempts >= record.maxAttempts) record.status = 'blocked';
+    await record.save();
+    await logAuth({ adminId: admin._id, action: 'otp_failed', channel, status: 'failure', destinationMasked, req, meta: { reason: 'invalid_otp', attempts: record.attempts } });
+    return res.status(400).json({ message: 'Invalid OTP.' });
+  }
+
+  record.status = 'verified';
+  const resetToken = signResetToken(admin._id, record._id);
+  record.resetTokenHash = hashValue(resetToken);
+  record.resetTokenExpiresAt = new Date(Date.now() + RESET_EXP_MIN * 60 * 1000);
+  await record.save();
+  await logAuth({ adminId: admin._id, action: 'otp_verified', channel, status: 'success', destinationMasked, req, meta: { otpId: record._id } });
+  res.json({ message: 'OTP verified.', resetToken, expiresInMinutes: RESET_EXP_MIN });
+}));
+
+router.post('/auth/reset-password', wrap(async (req, res) => {
+  const resetToken = str(req.body.resetToken);
+  const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
+  const confirmPassword = typeof req.body.confirmPassword === 'string' ? req.body.confirmPassword : '';
+  if (!resetToken) return res.status(400).json({ message: 'Reset session is missing. Verify OTP again.' });
+  if (newPassword.length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters.' });
+  if (newPassword !== confirmPassword) return res.status(400).json({ message: 'Passwords do not match.' });
+
+  let payload;
+  try { payload = verifyResetToken(resetToken); } catch (e) {
+    return res.status(401).json({ message: 'Reset session expired or invalid. Please verify OTP again.' });
+  }
+
+  const record = await PasswordResetOtp.findById(payload.otpId);
+  if (!record || String(record.adminId) !== String(payload.id)) {
+    return res.status(401).json({ message: 'Reset session is invalid. Please verify OTP again.' });
+  }
+  if (!['verified', 'pending'].includes(record.status) || !record.resetTokenHash) {
+    return res.status(400).json({ message: 'This reset request is no longer valid. Request a new OTP.' });
+  }
+  if (record.resetTokenExpiresAt < new Date()) {
+    record.status = 'expired';
+    await record.save();
+    return res.status(401).json({ message: 'Reset session expired. Request a new OTP.' });
+  }
+  if (!safeEqual(record.resetTokenHash, hashValue(resetToken))) {
+    return res.status(401).json({ message: 'Reset session is invalid. Please verify OTP again.' });
+  }
+
+  const admin = await Admin.findById(record.adminId);
+  if (!admin) return res.status(404).json({ message: 'Admin account not found.' });
+
+  admin.password = newPassword;
+  await admin.save();
+
+  record.status = 'consumed';
+  record.consumedAt = new Date();
+  record.resetTokenHash = '';
+  await record.save();
+  await PasswordResetOtp.updateMany(
+    { adminId: admin._id, _id: { $ne: record._id }, status: { $in: ['pending', 'verified'] } },
+    { $set: { status: 'expired' } }
+  );
+
+  await logAuth({ adminId: admin._id, action: 'password_reset', channel: record.channel, status: 'success', destinationMasked: record.destinationMasked, req, meta: { otpId: record._id } });
+  res.json({ message: 'Password reset successful. Please login with your new password.' });
 }));
 
 // ---------- BRANCHES ----------
@@ -87,9 +448,11 @@ function playerInput(p = {}) {
   return {
     name: str(p.name),
     category: p.category === 'champion' ? 'champion' : 'player',
+    chip: str(p.chip),
+    badge: str(p.badge),
     title: str(p.title),
     specialty: str(p.specialty),
-    photo: str(p.photo),
+    photo: cleanImage(p.photo),
     rank: str(p.rank),
     trophies: Math.max(0, Number(p.trophies) || 0),
     highestBreak: Math.max(0, Number(p.highestBreak) || 0),
@@ -108,6 +471,7 @@ router.get('/players', wrap(async (req, res) => {
 router.post('/players', requireAdmin, wrap(async (req, res) => {
   const data = playerInput(req.body);
   if (!data.name) return res.status(400).json({ message: 'Name is required' });
+  data.code = 'SR-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   const player = await Player.create(data);
   res.status(201).json(player);
 }));
@@ -124,6 +488,34 @@ router.delete('/players/:id', requireAdmin, wrap(async (req, res) => {
   const player = await Player.findByIdAndDelete(req.params.id);
   if (!player) return res.status(404).json({ message: 'Player not found' });
   res.json({ message: 'Player deleted' });
+}));
+
+// ---------- GALLERY ----------
+router.get('/gallery', wrap(async (req, res) => {
+  const items = await GalleryImage.find().sort({ createdAt: -1 });
+  res.json(items);
+}));
+
+router.post('/gallery', requireAdmin, wrap(async (req, res) => {
+  const image = cleanImage(req.body.image, true);
+  const title = cleanText(req.body.title, 120, 'Caption');
+  const item = await GalleryImage.create({ image, title });
+  res.status(201).json(item);
+}));
+
+router.put('/gallery/:id', requireAdmin, wrap(async (req, res) => {
+  const updates = {};
+  if (Object.prototype.hasOwnProperty.call(req.body, 'title')) updates.title = cleanText(req.body.title, 120, 'Caption');
+  if (Object.prototype.hasOwnProperty.call(req.body, 'image')) updates.image = cleanImage(req.body.image, true);
+  const item = await GalleryImage.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
+  if (!item) return res.status(404).json({ message: 'Image not found' });
+  res.json(item);
+}));
+
+router.delete('/gallery/:id', requireAdmin, wrap(async (req, res) => {
+  const item = await GalleryImage.findByIdAndDelete(req.params.id);
+  if (!item) return res.status(404).json({ message: 'Image not found' });
+  res.json({ message: 'Image deleted' });
 }));
 
 // ---------- ENQUIRIES ----------
@@ -165,15 +557,34 @@ router.patch('/enquiries/:id', requireAdmin, wrap(async (req, res) => {
   res.json(enquiry);
 }));
 
+router.delete('/enquiries/:id', requireAdmin, wrap(async (req, res) => {
+  const enquiry = await Enquiry.findByIdAndDelete(req.params.id);
+  if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
+  res.json({ message: 'Enquiry deleted' });
+}));
+
 // ---------- STATS ----------
 router.get('/stats', requireAdmin, wrap(async (req, res) => {
-  const [branches, players, enquiries, newEnquiries] = await Promise.all([
+  const [branches, players, champions, enquiries, newEnquiries, branchDocs] = await Promise.all([
     Branch.countDocuments(),
     Player.countDocuments(),
+    Player.countDocuments({ category: 'champion' }),
     Enquiry.countDocuments(),
-    Enquiry.countDocuments({ status: 'new' })
+    Enquiry.countDocuments({ status: 'new' }),
+    Branch.find().select('snookerTables poolTables')
   ]);
-  res.json({ branches, players, enquiries, newEnquiries });
+  const snookerTables = branchDocs.reduce((sum, b) => sum + (b.snookerTables || 0), 0);
+  const poolTables = branchDocs.reduce((sum, b) => sum + (b.poolTables || 0), 0);
+  res.json({
+    branches,
+    players,
+    champions,
+    squad: Math.max(0, players - champions),
+    snookerTables,
+    poolTables,
+    enquiries,
+    newEnquiries
+  });
 }));
 
 module.exports = router;

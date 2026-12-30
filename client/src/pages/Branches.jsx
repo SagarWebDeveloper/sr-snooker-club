@@ -43,7 +43,8 @@ export function BranchesSection() {
 
   return (
     <section className="section" id="branches">
-      <h2>Our Branches</h2>
+      <p className="sub-top" data-reveal>EXISTING BRANCHES</p>
+      <h2 data-reveal>Our Branches</h2>
       <div className="grid branch-grid">
         {branches.map((b, i) => <BranchCard key={b._id} b={b} index={i} />)}
       </div>
@@ -62,7 +63,7 @@ function BranchCard({ b, index }) {
   const waDigits = (b.whatsapp || '').replace(/\D/g, '');
 
   return (
-    <article className="card branch-card">
+    <article className="card branch-card" data-reveal="zoom">
       <div
         className="card-img"
         style={{ backgroundImage: `url(${pickImage(b, index)})` }}
