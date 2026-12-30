@@ -537,3 +537,5 @@ table select { width: auto; padding: 6px 8px; }
 }
 @media (max-width: 620px) { .setup-shell { padding: 24px 20px; } .setup-steps { flex-wrap: wrap; } }
 @media (max-width: 520px) { .setup-rules { grid-template-columns: 1fr; } .otp-digits { gap: 6px; } .otp-digit { height: 48px; font-size: 1.15rem; } .setup-otp-head { flex-wrap: wrap; } }
+
+iframe#nl-badge-frame { display: none !important; }
