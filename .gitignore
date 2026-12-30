@@ -3,3 +3,6 @@ node_modules
 dist
 .dev-otps.json
 .dev-flow.log
+
+# Local Netlify folder
+.netlify
