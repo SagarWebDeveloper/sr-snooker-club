@@ -11,8 +11,8 @@ const { ensureIndexes } = require('./services/setup');
 if (process.env.DNS_SERVERS) dns.setServers(process.env.DNS_SERVERS.split(','));
 
 if (!process.env.MONGO_URI || !process.env.JWT_SECRET) {
-  console.error('MONGO_URI and JWT_SECRET must be set in server/.env');
-  process.exit(1);
+  console.error('MONGO_URI and JWT_SECRET must be set');
+  if (require.main === module) process.exit(1);
 }
 
 const app = express();
@@ -54,15 +54,31 @@ app.use((err, req, res, next) => {
   res.status(status).json({ message });
 });
 
-const PORT = process.env.PORT || 5000;
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(async () => {
-    await ensureIndexes();
-    console.log('MongoDB connected successfully');
-    app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
-  })
-  .catch((err) => {
-    console.error('MongoDB connection failed:', err.message);
-    process.exit(1);
-  });
+let dbReady = null;
+function connectDb() {
+  if (!dbReady) {
+    dbReady = mongoose
+      .connect(process.env.MONGO_URI)
+      .then(async () => {
+        await ensureIndexes();
+        console.log('MongoDB connected successfully');
+      })
+      .catch((err) => {
+        dbReady = null;
+        throw err;
+      });
+  }
+  return dbReady;
+}
+
+module.exports = { app, connectDb };
+
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+  connectDb()
+    .then(() => app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`)))
+    .catch((err) => {
+      console.error('MongoDB connection failed:', err.message);
+      process.exit(1);
+    });
+}
