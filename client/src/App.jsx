@@ -15,6 +15,7 @@ import ResetPassword from './pages/ResetPassword.jsx';
 import Admin from './pages/Admin.jsx';
 import SnookerMotionBackground from './components/SnookerMotionBackground.jsx';
 import ScrollReveal from './components/ScrollReveal.jsx';
+import BookingModal, { openBooking } from './components/BookingModal.jsx';
 import { api } from './api.js';
 
 function ScrollManager() {
@@ -68,10 +69,11 @@ export default function App() {
       <ScrollReveal />
       <ScrollProgress />
       <SnookerMotionBackground />
+      <BookingModal />
       <header className={`nav${scrolled ? ' is-scrolled' : ''}`}>
         <Link to="/" className="logo" onClick={goHome}>SR SNOOKER CLUB</Link>
         <div className="nav-actions">
-          <a className="btn solid nav-cta" href={ownerPhone ? waHref : '/contact'} target={ownerPhone ? '_blank' : undefined} rel={ownerPhone ? 'noreferrer' : undefined}>Book Table</a>
+          <button className="btn solid nav-cta" type="button" onClick={openBooking}>Book Table</button>
           <button className="nav-toggle" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen((v) => !v)}>
             <span className={`nav-toggle-bars${menuOpen ? ' is-open' : ''}`} aria-hidden="true"><i /><i /><i /></span>
           </button>

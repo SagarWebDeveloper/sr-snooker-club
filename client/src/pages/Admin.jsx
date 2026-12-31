@@ -30,6 +30,7 @@ const playerLabels = {
 const tabs = [
   { id: 'dashboard', label: 'Overview' },
   { id: 'enquiries', label: 'Enquiries' },
+  { id: 'bookings', label: 'Bookings' },
   { id: 'branches', label: 'Branches' },
   { id: 'players', label: 'Players & Champions' },
   { id: 'gallery', label: 'Gallery' },
@@ -127,6 +128,8 @@ export default function Admin() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [stats, setStats] = useState({});
   const [enquiries, setEnquiries] = useState([]);
+  const [bookings, setBookings] = useState([]);
+  const [bookingFilter, setBookingFilter] = useState('all');
   const [branches, setBranches] = useState([]);
   const [players, setPlayers] = useState([]);
   const [gallery, setGallery] = useState([]);
@@ -153,9 +156,10 @@ export default function Admin() {
 
   async function loadAll() {
     try {
-      const [s, e, b, p, g, me] = await Promise.all([
+      const [s, e, bk, b, p, g, me] = await Promise.all([
         api('/stats', { auth: true }),
         api('/enquiries', { auth: true }),
+        api('/bookings', { auth: true }),
         api('/branches'),
         api('/players'),
         api('/gallery'),
@@ -163,6 +167,7 @@ export default function Admin() {
       ]);
       setStats(s);
       setEnquiries(e);
+      setBookings(bk || []);
       setBranches(b);
       setPlayers(p);
       setGallery(g || []);
@@ -310,6 +315,26 @@ export default function Admin() {
     }
   }
 
+  async function setBookingStatus(id, status) {
+    try {
+      await api(`/bookings/${id}`, { method: 'PATCH', body: { status }, auth: true });
+      loadAll();
+    } catch (err) {
+      setMsg(err.message);
+    }
+  }
+
+  async function removeBooking(id) {
+    if (!window.confirm('Delete this booking?')) return;
+    try {
+      await api(`/bookings/${id}`, { method: 'DELETE', auth: true });
+      setMsg('Booking deleted');
+      loadAll();
+    } catch (err) {
+      setMsg(err.message);
+    }
+  }
+
   function setMotion(enabled) {
     localStorage.setItem('smbEnabled', enabled ? '1' : '0');
     setMotionEnabled(enabled);
@@ -401,6 +426,9 @@ export default function Admin() {
     (enquiryFilter === 'all' || en.status === enquiryFilter) &&
     (!enquiryQuery || `${en.name} ${en.email} ${en.phone} ${en.branch} ${en.service} ${en.preferredTime} ${en.message}`.toLowerCase().includes(query(enquiryQuery)))
   );
+  const filteredBookings = bookings.filter((bk) =>
+    (bookingFilter === 'all' || bk.status === bookingFilter)
+  );
   const filteredBranches = branches.filter((b) =>
     !branchQuery || `${b.name} ${b.address}`.toLowerCase().includes(query(branchQuery))
   );
@@ -440,6 +468,9 @@ export default function Admin() {
               {t.label}
               {t.id === 'enquiries' && stats.newEnquiries > 0 && (
                 <span className="admin-count">{stats.newEnquiries}</span>
+              )}
+              {t.id === 'bookings' && stats.newBookings > 0 && (
+                <span className="admin-count">{stats.newBookings}</span>
               )}
             </button>
           ))}
@@ -554,6 +585,51 @@ export default function Admin() {
                           </select>
                         </td>
                         <td><button className="btn danger" onClick={() => removeEnquiry(en._id)}>Delete</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {tab === 'bookings' && (
+            <>
+              <div className="admin-toolbar">
+                <select aria-label="Filter bookings by status" value={bookingFilter} onChange={(e) => setBookingFilter(e.target.value)}>
+                  <option value="all">All statuses</option>
+                  <option value="new">new</option>
+                  <option value="read">read</option>
+                  <option value="closed">closed</option>
+                </select>
+                <span className="muted small">{filteredBookings.length} shown</span>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Name</th><th>Contact</th><th>Table</th><th>Branch / Players</th><th>Preferred Time</th><th>Message</th><th>Date</th><th>Status</th><th>Action</th></tr>
+                  </thead>
+                  <tbody>
+                    {filteredBookings.length === 0 && (
+                      <tr><td colSpan="9" className="muted">No table bookings yet.</td></tr>
+                    )}
+                    {filteredBookings.map((bk) => (
+                      <tr key={bk._id}>
+                        <td>{bk.name}</td>
+                        <td>{bk.phone}<br /><span className="muted small">{bk.email || '—'}</span></td>
+                        <td className="small">{bk.tableType || '—'}</td>
+                        <td className="small">{bk.branch || '—'}<br /><span className="muted">{bk.players || ''}</span></td>
+                        <td className="small">{bk.preferredTime || '—'}</td>
+                        <td className="msg">{bk.message || '—'}</td>
+                        <td className="small">{new Date(bk.createdAt).toLocaleString()}</td>
+                        <td>
+                          <select value={bk.status} onChange={(e) => setBookingStatus(bk._id, e.target.value)}>
+                            <option value="new">new</option>
+                            <option value="read">read</option>
+                            <option value="closed">closed</option>
+                          </select>
+                        </td>
+                        <td><button className="btn danger" onClick={() => removeBooking(bk._id)}>Delete</button></td>
                       </tr>
                     ))}
                   </tbody>

@@ -3,6 +3,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const Branch = require('./models/Branch');
 const Enquiry = require('./models/Enquiry');
+const Booking = require('./models/Booking');
 const Admin = require('./models/Admin');
 const Player = require('./models/Player');
 const GalleryImage = require('./models/GalleryImage');
@@ -559,14 +560,73 @@ router.delete('/enquiries/:id', requireAdmin, wrap(async (req, res) => {
   res.json({ message: 'Enquiry deleted' });
 }));
 
+// ---------- BOOKINGS ----------
+router.post('/bookings', wrap(async (req, res) => {
+  const website = str(req.body.website);
+  if (website) return res.status(400).json({ message: 'Invalid submission' });
+
+  const data = {
+    name: str(req.body.name),
+    phone: str(req.body.phone),
+    email: str(req.body.email).toLowerCase(),
+    branch: str(req.body.branch),
+    tableType: str(req.body.tableType),
+    players: str(req.body.players),
+    preferredTime: str(req.body.preferredTime),
+    message: str(req.body.message)
+  };
+
+  if (!data.name || data.name.length > 100) {
+    return res.status(400).json({ message: 'Please enter your name (max 100 characters)' });
+  }
+  if (!data.phone || data.phone.length > 20) {
+    return res.status(400).json({ message: 'Please enter a valid mobile / WhatsApp number' });
+  }
+  if (data.email && !isEmail(data.email)) {
+    return res.status(400).json({ message: 'Please enter a valid email address' });
+  }
+  if (data.message.length > 1000) {
+    return res.status(400).json({ message: 'Message is too long' });
+  }
+  if (data.branch.length > 120 || data.tableType.length > 80 || data.players.length > 40 || data.preferredTime.length > 80) {
+    return res.status(400).json({ message: 'Invalid booking details' });
+  }
+
+  const booking = await Booking.create(data);
+  res.status(201).json({ message: 'Table request sent! We will confirm shortly.', id: booking._id });
+}));
+
+router.get('/bookings', requireAdmin, wrap(async (req, res) => {
+  const bookings = await Booking.find().sort({ createdAt: -1 });
+  res.json(bookings);
+}));
+
+router.patch('/bookings/:id', requireAdmin, wrap(async (req, res) => {
+  const status = str(req.body.status);
+  if (!['new', 'read', 'closed'].includes(status)) {
+    return res.status(400).json({ message: 'Invalid status' });
+  }
+  const booking = await Booking.findByIdAndUpdate(req.params.id, { status }, { new: true });
+  if (!booking) return res.status(404).json({ message: 'Booking not found' });
+  res.json(booking);
+}));
+
+router.delete('/bookings/:id', requireAdmin, wrap(async (req, res) => {
+  const booking = await Booking.findByIdAndDelete(req.params.id);
+  if (!booking) return res.status(404).json({ message: 'Booking not found' });
+  res.json({ message: 'Booking deleted' });
+}));
+
 // ---------- STATS ----------
 router.get('/stats', requireAdmin, wrap(async (req, res) => {
-  const [branches, players, champions, enquiries, newEnquiries, branchDocs] = await Promise.all([
+  const [branches, players, champions, enquiries, newEnquiries, bookings, newBookings, branchDocs] = await Promise.all([
     Branch.countDocuments(),
     Player.countDocuments(),
     Player.countDocuments({ category: 'champion' }),
     Enquiry.countDocuments(),
     Enquiry.countDocuments({ status: 'new' }),
+    Booking.countDocuments(),
+    Booking.countDocuments({ status: 'new' }),
     Branch.find().select('snookerTables poolTables')
   ]);
   const snookerTables = branchDocs.reduce((sum, b) => sum + (b.snookerTables || 0), 0);
@@ -579,7 +639,9 @@ router.get('/stats', requireAdmin, wrap(async (req, res) => {
     snookerTables,
     poolTables,
     enquiries,
-    newEnquiries
+    newEnquiries,
+    bookings,
+    newBookings
   });
 }));
 

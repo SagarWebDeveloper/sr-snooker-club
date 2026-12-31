@@ -2,6 +2,7 @@
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { heroVideo, heroPoster, heroBoardImage, site } from '../data/club.js';
+import { openBooking } from '../components/BookingModal.jsx';
 import { BranchesSection } from './Branches.jsx';
 import { OwnerSection } from './Owner.jsx';
 import { PlayersSection } from './Players.jsx';
@@ -70,7 +71,7 @@ export default function Home() {
               <p className="hero-brand-slogan">PLAY. COMPETE. CONQUER.</p>
               <p className="hero-lead">Premium snooker &amp; pool tables, a focused playing atmosphere, and a club built for serious frames.</p>
               <div className="btn-row">
-                <a className="btn solid" href={phone ? phoneHref : '#contact'}>{phone ? 'Call to Book' : 'Enquire Now'}</a>
+                <button className="btn solid" type="button" onClick={openBooking}>Book a Table</button>
                 <a className="btn" href={phone ? waHref : '#contact'} target={phone ? '_blank' : undefined} rel={phone ? 'noreferrer' : undefined}>WhatsApp</a>
                 <Link className="btn" to="/branches">Explore Branches</Link>
               </div>
