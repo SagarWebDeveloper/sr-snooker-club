@@ -72,14 +72,6 @@ export default function Login() {
     }
   }
 
-  function resetGate() {
-    sessionStorage.removeItem('adminGateToken');
-    setGateOk(false);
-    setGateKey('');
-    setGateError('');
-    setError('');
-  }
-
   const gateForm = (
     <form className="form-stack" onSubmit={onGateSubmit}>
       <div className="password-wrap">
@@ -119,7 +111,6 @@ export default function Login() {
       {error && <p className="error">{error}</p>}
       <p className="small auth-links">
         <Link to="/admin/forgot-password">Forgot password?</Link>
-        <button type="button" className="link-btn" onClick={resetGate}>Change access key</button>
       </p>
     </form>
   );

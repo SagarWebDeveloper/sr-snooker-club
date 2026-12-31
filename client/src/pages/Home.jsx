@@ -1,7 +1,7 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { heroVideo, heroPoster, site } from '../data/club.js';
+import { heroVideo, heroPoster, heroBoardImage, site } from '../data/club.js';
 import { BranchesSection } from './Branches.jsx';
 import { OwnerSection } from './Owner.jsx';
 import { PlayersSection } from './Players.jsx';
@@ -61,14 +61,20 @@ export default function Home() {
         </video>
         <div className="hero-overlay" />
         <div className="hero-content">
-          <p className="sub-top">{site.shortName}</p>
-          <h1>WHERE LEGENDS ARE MADE.</h1>
-          <p className="sub">PLAY. COMPETE. CONQUER.</p>
-          <p className="hero-lead">Premium snooker &amp; pool tables, a focused playing atmosphere, and a club built for serious frames.</p>
-          <div className="btn-row">
-            <a className="btn solid" href={phone ? phoneHref : '#contact'}>{phone ? 'Call to Book' : 'Enquire Now'}</a>
-            <a className="btn" href={phone ? waHref : '#contact'} target={phone ? '_blank' : undefined} rel={phone ? 'noreferrer' : undefined}>WhatsApp</a>
-            <Link className="btn" to="/branches">Explore Branches</Link>
+          <div className="hero-board">
+            <div className="hero-board-photo" style={{ backgroundImage: `url(${heroBoardImage})` }} aria-hidden="true" />
+            <div className="hero-board-shade" aria-hidden="true" />
+            <div className="hero-board-inner">
+              <h1 className="hero-brand-name">{site.shortName}</h1>
+              <p className="hero-brand-tagline">WHERE LEGENDS ARE MADE.</p>
+              <p className="hero-brand-slogan">PLAY. COMPETE. CONQUER.</p>
+              <p className="hero-lead">Premium snooker &amp; pool tables, a focused playing atmosphere, and a club built for serious frames.</p>
+              <div className="btn-row">
+                <a className="btn solid" href={phone ? phoneHref : '#contact'}>{phone ? 'Call to Book' : 'Enquire Now'}</a>
+                <a className="btn" href={phone ? waHref : '#contact'} target={phone ? '_blank' : undefined} rel={phone ? 'noreferrer' : undefined}>WhatsApp</a>
+                <Link className="btn" to="/branches">Explore Branches</Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>

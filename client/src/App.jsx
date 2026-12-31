@@ -111,6 +111,7 @@ export default function App() {
           <Route path="/admin/enquiries" element={<Admin />} />
           <Route path="/admin/branches" element={<Admin />} />
           <Route path="/admin/players" element={<Admin />} />
+          <Route path="/admin/gallery" element={<Admin />} />
           <Route path="/admin/motion" element={<Admin />} />
           <Route path="/admin/profile" element={<Admin />} />
           <Route path="*" element={<section className="section"><h2>Page not found</h2><p className="muted">The page you requested does not exist.</p><div className="btn-row"><Link className="btn solid" to="/">Go Home</Link><Link className="btn" to="/contact">Contact Us</Link></div></section>} />

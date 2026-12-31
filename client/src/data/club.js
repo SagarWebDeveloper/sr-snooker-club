@@ -16,6 +16,7 @@
 
 export const heroVideo = '/bg_video.mp4';
 export const heroPoster = 'https://images.pexels.com/photos/17467094/pexels-photo-17467094/free-photo-of-a-man-playing-snooker.jpeg?auto=compress&cs=tinysrgb&w=1600';
+export const heroBoardImage = 'https://img.magnific.com/premium-photo/billiard-room-snooker-game-saloon-pool-hall_266732-31177.jpg?semt=ais_hybrid&w=740&q=80';
 
 export const branchImages = [
   'https://images.pexels.com/photos/28758318/pexels-photo-28758318/free-photo-of-indoor-billiard-room-with-pool-tables-and-bar-area.jpeg?auto=compress&cs=tinysrgb&w=1200',
