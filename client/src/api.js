@@ -1,8 +1,12 @@
-export async function api(path, { method = 'GET', body, auth = false } = {}) {
-  const headers = { 'Content-Type': 'application/json' };
+﻿export async function api(path, { method = 'GET', body, auth = false, gate = false, headers: extraHeaders } = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(extraHeaders || {}) };
   if (auth) {
     const token = localStorage.getItem('adminToken');
     if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  if (gate) {
+    const gateToken = sessionStorage.getItem('adminGateToken');
+    if (gateToken) headers['x-admin-gate'] = gateToken;
   }
 
   const res = await fetch(`/api${path}`, {

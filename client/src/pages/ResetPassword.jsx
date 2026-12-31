@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 
@@ -18,7 +18,7 @@ export default function ResetPassword() {
     if (newPassword !== confirmPassword) return setMsg({ type: 'error', text: 'Passwords do not match.' });
     setLoading(true);
     try {
-      const res = await api('/auth/reset-password', { method: 'POST', body: { resetToken, newPassword, confirmPassword } });
+      const res = await api('/auth/reset-password', { method: 'POST', body: { resetToken, newPassword, confirmPassword }, gate: true });
       setMsg({ type: 'ok', text: res.message });
       setTimeout(() => nav('/admin/login', { replace: true }), 1200);
     } catch (err) {

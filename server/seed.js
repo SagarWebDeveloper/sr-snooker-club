@@ -1,4 +1,4 @@
-require('dotenv').config();
+﻿require('dotenv').config();
 const crypto = require('crypto');
 const dns = require('dns');
 const mongoose = require('mongoose');
@@ -10,7 +10,7 @@ if (process.env.DNS_SERVERS) dns.setServers(process.env.DNS_SERVERS.split(','));
 (async () => {
   await mongoose.connect(process.env.MONGO_URI);
 
-  console.log('Admin seeding disabled: create the owner via /admin/setup (one-time).');
+  console.log('Admin seeding disabled. Create owner via: node scripts/createOwner.js (and set access key via scripts/setAdminAccessKey.js).');
 
   if ((await Branch.countDocuments()) === 0) {
     await Branch.insertMany([

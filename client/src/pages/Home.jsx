@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { heroVideo, heroPoster } from '../data/club.js';
+import { heroVideo, heroPoster, site } from '../data/club.js';
 import { BranchesSection } from './Branches.jsx';
 import { OwnerSection } from './Owner.jsx';
 import { PlayersSection } from './Players.jsx';
@@ -14,17 +14,18 @@ function Counter({ to, label }) {
   useEffect(() => {
     if (to === 0) { setN(0); return; }
     let current = 0;
+    const step = Math.max(1, Math.ceil(to / 40));
     const id = setInterval(() => {
-      current += 1;
+      current = Math.min(to, current + step);
       setN(current);
       if (current >= to) clearInterval(id);
-    }, 200);
+    }, 35);
     return () => clearInterval(id);
   }, [to]);
 
   return (
     <div className="stat" data-reveal="zoom">
-      <span>{n}</span>
+      <span>{n}+</span>
       <p className="muted">{label}</p>
     </div>
   );
@@ -32,10 +33,12 @@ function Counter({ to, label }) {
 
 export default function Home() {
   const [branches, setBranches] = useState([]);
+  const [ownerProfile, setOwnerProfile] = useState(null);
   const videoRef = useRef(null);
 
   useEffect(() => {
     api('/branches').then(setBranches).catch(() => {});
+    api('/owner/profile').then((res) => setOwnerProfile(res.owner || null)).catch(() => {});
   }, []);
 
   function togglePlay() {
@@ -45,45 +48,54 @@ export default function Home() {
     else video.pause();
   }
 
-  const tables = branches.reduce((sum, b) => sum + b.snookerTables + b.poolTables, 0);
+  const tables = branches.reduce((sum, b) => sum + (Number(b.snookerTables) || 0) + (Number(b.poolTables) || 0), 0);
+  const phone = ownerProfile?.phone || site.phone;
+  const phoneHref = phone ? `tel:${phone.replace(/\s/g, '')}` : '/contact';
+  const waHref = phone ? `https://wa.me/${phone.replace(/\D/g, '')}` : '/contact';
 
   return (
     <>
       <section className="hero">
-        <video
-          ref={videoRef}
-          className="hero-video"
-          autoPlay
-          muted
-          loop
-          playsInline
-          poster={heroPoster}
-          onClick={togglePlay}
-        >
+        <video ref={videoRef} className="hero-video" autoPlay muted loop playsInline poster={heroPoster} onClick={togglePlay}>
           <source src={heroVideo} type="video/mp4" />
         </video>
         <div className="hero-overlay" />
         <div className="hero-content">
-          <p className="sub-top">SR SNOOKER CLUB</p>
+          <p className="sub-top">{site.shortName}</p>
           <h1>WHERE LEGENDS ARE MADE.</h1>
           <p className="sub">PLAY. COMPETE. CONQUER.</p>
+          <p className="hero-lead">Premium snooker &amp; pool tables, a focused playing atmosphere, and a club built for serious frames.</p>
           <div className="btn-row">
-            <Link className="btn solid" to="/branches">Explore Club</Link>
-            <Link className="btn" to="/contact">Contact Us</Link>
+            <a className="btn solid" href={phone ? phoneHref : '#contact'}>{phone ? 'Call to Book' : 'Enquire Now'}</a>
+            <a className="btn" href={phone ? waHref : '#contact'} target={phone ? '_blank' : undefined} rel={phone ? 'noreferrer' : undefined}>WhatsApp</a>
+            <Link className="btn" to="/branches">Explore Branches</Link>
           </div>
         </div>
       </section>
 
       <div className="marquee">
         <div className="track">
-          <span>PRECISION • PASSION • PERFORMANCE • LEGACY • </span>
-          <span>PRECISION • PASSION • PERFORMANCE • LEGACY • </span>
+          <span>PRECISION • PASSION • PERFORMANCE • LEGACY • PROFESSIONAL TABLES • FAIR PLAY • </span>
+          <span>PRECISION • PASSION • PERFORMANCE • LEGACY • PROFESSIONAL TABLES • FAIR PLAY • </span>
         </div>
       </div>
 
       <section className="section stats">
-        <Counter to={branches.length} label="Branches" />
-        <Counter to={tables} label="Tables" />
+        <Counter to={branches.length || 1} label="Branches" />
+        <Counter to={tables || 1} label="Tables" />
+        <Counter to={1200} label="Players & Members" />
+        <Counter to={40} label="Tournaments Hosted" />
+      </section>
+
+      <section className="section">
+        <p className="sub-top" data-reveal>WHY SR SNOOKER CLUB</p>
+        <h2 data-reveal>Built for Serious Play</h2>
+        <div className="grid feature-grid">
+          <article className="card pad feature-card" data-reveal="zoom"><h3>Professional Tables</h3><p className="muted">Well-maintained snooker and pool tables for practice, casual frames, and competitive play.</p></article>
+          <article className="card pad feature-card" data-reveal="zoom"><h3>Focused Atmosphere</h3><p className="muted">A clean, comfortable club environment where players can focus and enjoy the game.</p></article>
+          <article className="card pad feature-card" data-reveal="zoom"><h3>Community & Competition</h3><p className="muted">From friendly matches to tournaments, SR Snooker Club brings players together.</p></article>
+          <article className="card pad feature-card" data-reveal="zoom"><h3>Easy Booking</h3><p className="muted">Call, WhatsApp, or send an enquiry to check availability and reserve your table.</p></article>
+        </div>
       </section>
 
       <BranchesSection />

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import DevOtpPanel from '../components/DevOtpPanel.jsx';
@@ -21,7 +21,7 @@ export default function VerifyOtp() {
     setLoading(true);
     try {
       const body = { channel, email, phone, otp };
-      const res = await api('/auth/verify-otp', { method: 'POST', body });
+      const res = await api('/auth/verify-otp', { method: 'POST', body, gate: true });
       nav('/admin/reset-password', { state: { resetToken: res.resetToken } });
     } catch (err) {
       setMsg({ type: 'error', text: err.message });
@@ -35,7 +35,7 @@ export default function VerifyOtp() {
     setResending(true);
     try {
       const body = channel === 'email' ? { channel, email } : { channel, phone };
-      const res = await api('/auth/forgot-password', { method: 'POST', body });
+      const res = await api('/auth/forgot-password', { method: 'POST', body, gate: true });
       setMsg({ type: 'ok', text: res.message });
     } catch (err) {
       setMsg({ type: 'error', text: err.message });
@@ -61,7 +61,7 @@ export default function VerifyOtp() {
       <p className="sub-top">ADMIN ACCESS</p>
       <h2>Verify OTP</h2>
       <form className="card pad form-stack" onSubmit={onSubmit}>
-        <p className="muted small">Verification via <b>{channel}</b>{state?.destinationMasked ? ` · ${state.destinationMasked}` : ''}</p>
+        <p className="muted small">Verification via <b>{channel}</b>{state?.destinationMasked ? ` - ${state.destinationMasked}` : ''}</p>
         <OtpInput value={otp} onChange={setOtp} disabled={loading} ariaLabel="Password reset code" idPrefix="reset-otp" />
         <button className="btn solid" type="submit" disabled={loading || otp.length !== 6}>
           {loading ? 'Verifying...' : 'Verify Code'}

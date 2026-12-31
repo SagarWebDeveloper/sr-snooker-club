@@ -399,7 +399,7 @@ export default function Admin() {
   const query = (s) => (s || '').toLowerCase();
   const filteredEnquiries = enquiries.filter((en) =>
     (enquiryFilter === 'all' || en.status === enquiryFilter) &&
-    (!enquiryQuery || `${en.name} ${en.email} ${en.branch} ${en.message}`.toLowerCase().includes(query(enquiryQuery)))
+    (!enquiryQuery || `${en.name} ${en.email} ${en.phone} ${en.branch} ${en.service} ${en.preferredTime} ${en.message}`.toLowerCase().includes(query(enquiryQuery)))
   );
   const filteredBranches = branches.filter((b) =>
     !branchQuery || `${b.name} ${b.address}`.toLowerCase().includes(query(branchQuery))
@@ -532,17 +532,18 @@ export default function Admin() {
               <div className="table-wrap">
                 <table>
                   <thead>
-                    <tr><th>Name</th><th>Contact</th><th>Branch</th><th>Message</th><th>Date</th><th>Status</th><th>Action</th></tr>
+                    <tr><th>Name</th><th>Contact</th><th>Branch</th><th>Service / Time</th><th>Message</th><th>Date</th><th>Status</th><th>Action</th></tr>
                   </thead>
                   <tbody>
                     {filteredEnquiries.length === 0 && (
-                      <tr><td colSpan="7" className="muted">No enquiries found.</td></tr>
+                      <tr><td colSpan="8" className="muted">No enquiries found.</td></tr>
                     )}
                     {filteredEnquiries.map((en) => (
                       <tr key={en._id}>
                         <td>{en.name}</td>
                         <td>{en.email}<br /><span className="muted small">{en.phone || '—'}</span></td>
                         <td>{en.branch || '—'}</td>
+                        <td className="small">{en.service || '—'}<br /><span className="muted">{en.preferredTime || '—'}</span></td>
                         <td className="msg">{en.message}</td>
                         <td className="small">{new Date(en.createdAt).toLocaleString()}</td>
                         <td>

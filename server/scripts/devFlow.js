@@ -1,13 +1,14 @@
-require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
+﻿require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 process.env.DEV_OTP_PREVIEW = '1';
 
 const { cleanup } = require('./devCleanup');
 
 cleanup()
   .then(() => {
-    console.log('\n[DEV MODE] DEV_OTP_PREVIEW=1 — OTPs are shown in the UI and server console, NOT sent via SMTP/SMS.');
-    console.log('[DEV MODE] Open http://localhost:' + (process.env.PORT || 5000) + ' -> Admin Login -> Create Owner Account');
-    console.log('[DEV MODE] When finished, run: node scripts/devCleanup.js to remove all your personal test data.\n');
+    console.log('\n[DEV MODE] DEV_OTP_PREVIEW=1 - OTP previews enabled (no real SMTP/SMS).');
+    console.log('[DEV MODE] Create owner via: node scripts/createOwner.js --name "Owner" --email owner@example.com --phone 9876543210 --password Owner@123');
+    console.log('[DEV MODE] Set access key via: node scripts/setAdminAccessKey.js "your-secret-key"');
+    console.log('[DEV MODE] Then open /admin/login and enter the secret key.\n');
     require('../index');
   })
   .catch((err) => {

@@ -1,3 +1,19 @@
+﻿export const site = {
+  name: 'SR Snooker Club',
+  shortName: 'SR Snooker Club',
+  tagline: 'Play. Compete. Conquer.',
+  description: 'Premium snooker and pool club with professional tables, coaching, and tournament-ready atmosphere.',
+  phone: '',
+  whatsapp: '',
+  email: '',
+  address: '',
+  mapLink: '',
+  hours: 'Open Daily: 10:00 AM - 11:00 PM',
+  instagram: '',
+  facebook: '',
+  youtube: ''
+};
+
 export const heroVideo = '/bg_video.mp4';
 export const heroPoster = 'https://images.pexels.com/photos/17467094/pexels-photo-17467094/free-photo-of-a-man-playing-snooker.jpeg?auto=compress&cs=tinysrgb&w=1600';
 

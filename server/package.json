@@ -7,6 +7,8 @@
     "dev": "node --watch index.js",
     "dev:flow": "node scripts/devFlow.js",
     "dev:cleanup": "node scripts/devCleanup.js",
+    "owner:create": "node scripts/createOwner.js",
+    "owner:set-key": "node scripts/setAdminAccessKey.js",
     "start": "node index.js",
     "seed": "node seed.js"
   },

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 
@@ -16,7 +16,7 @@ export default function ForgotPassword() {
     setLoading(true);
     try {
       const body = channel === 'email' ? { channel, email } : { channel, phone };
-      const res = await api('/auth/forgot-password', { method: 'POST', body });
+      const res = await api('/auth/forgot-password', { method: 'POST', body, gate: true });
       setMsg({ type: 'ok', text: res.message });
       nav('/admin/verify-otp', { state: { channel, email, phone, destinationMasked: res.destinationMasked || '' } });
     } catch (err) {

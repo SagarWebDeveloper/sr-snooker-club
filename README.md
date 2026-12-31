@@ -1,54 +1,83 @@
-# SR SNOOKER CLUB — Website (MERN)
+﻿# SR Snooker Club — Website Handoff / README
 
-Dark luxury + neon green snooker club website. Public pages (Home, Branches, Owner, Players & Champions, Gallery, Contact) aur ek protected Admin Dashboard (one-time owner setup, profile, branch/player/gallery CRUD, enquiry management).
+MERN website for **SR Snooker Club** (React + Vite frontend, Express + MongoDB API, deployed on Netlify as SPA + serverless function).
+
+This README is written for team/senior review so the live site, admin flow, local setup, and deployment can be understood quickly.
+
+## Live Links
+
+- **Website:** https://srsnooker.netlify.app
+- **Admin login:** https://srsnooker.netlify.app/admin/login
+- **Netlify project:** https://app.netlify.com/projects/srsnooker
+
+> `/login` also redirects to `/admin/login` in the app.
+
+## Quick Walkthrough (for review)
+
+### Public pages
+- `/` — Home (hero video, booking CTAs, stats, features, branches, owner, players, gallery, contact)
+- `/branches` — Branch cards (photo, address, hours, tables, map, directions/call/WhatsApp)
+- `/owner` — Owner profile (managed from Admin Profile)
+- `/players_champions` — Players & Champions cards
+- `/gallery` — Club gallery
+- `/contact` — Contact/booking enquiry form
+
+### Admin flow
+1. Open `/admin/login`.
+2. Enter the **secret access key** (set by developer/owner in DB/env).
+3. Login with owner email + password.
+4. Dashboard tabs: **Overview, Enquiries, Branches, Players & Champions, Gallery, Motion Settings, Profile**.
+
+### Important behavior
+- **No public admin signup:** create-account/setup flow is removed from the app.
+- **Secret access key gate:** `/admin/login` requires a key before credentials are accepted.
+- **Owner account is created by developer script (DB):** `node server/scripts/createOwner.js ...`
+- **No seeded admin:** `npm run seed` only seeds sample branches/players.
+- **Profile publish model:** edits in Admin Profile appear on site only after **Save Profile**.
+- **Enquiry flow:** Contact form saves to MongoDB; admin can view/update status (`new/read/closed`) in dashboard.
+- **Motion background:** visible by default; can be toggled in Admin > Motion Settings. It also respects device “Reduce motion”.
+
+## Tech Stack
+
+- **Frontend:** React 18, Vite, React Router, Framer Motion
+- **Backend:** Node.js, Express, Mongoose, JWT, bcryptjs
+- **DB:** MongoDB
+- **Deploy:** Netlify (static frontend + Netlify Function for API)
+- **Security/ops:** Helmet, CORS, rate limiting, hashed OTPs, audit logs
 
 ## Project Structure
 
-```
+```text
 sr-snooker-club/
-├── server/
-│   ├── index.js, routes.js, seed.js
-│   ├── models/      # Admin, AdminSetupState, AdminRegistrationSession, AdminAuthLog,
-│   │                # PasswordResetOtp, Branch, Enquiry, Player, GalleryImage
-│   ├── services/    # setup, validation, otp, mailer, sms, devOtp
-│   ├── scripts/     # devFlow.js, devCleanup.js, resetSetup.js
-│   ├── middleware/  # auth.js (requireAdmin)
-│   ├── tests/       # setup.test.js, devFlow.test.js
-│   └── .env.example
-└── client/
-    ├── src/
-    │   ├── pages/   # Home, Branches, Owner, Players, Gallery, Contact,
-    │   │            # Login, AdminSetup, ForgotPassword, VerifyOtp, ResetPassword, Admin
-    │   ├── components/ # OtpInput, DevOtpPanel, PlayerProfileCard, SnookerMotionBackground
-    │   ├── data/club.js
-    │   ├── api.js
-    │   └── styles.css
-    └── vite.config.js
+  client/                     # React + Vite app
+    public/                   # favicon, robots.txt, sitemap.xml, bg_video.mp4
+    src/
+      pages/                  # Public + admin/auth pages
+      components/             # Motion background, player cards, OTP/dev UI
+      data/club.js            # Static fallback content/config
+      api.js                  # Frontend API helper (/api)
+      App.jsx                 # Routes/layout
+      styles.css
+  server/                     # Express API
+    index.js                  # App bootstrap, middleware, Mongo connect
+    routes.js                 # API routes
+    seed.js                   # Seeds sample branches/players (no admin)
+    models/                   # Admin/Branch/Enquiry/Player/Gallery/OTP models
+    services/                 # adminGate, validation, otp, mailer, sms, devOtp
+    middleware/auth.js        # JWT admin auth
+    scripts/                  # createOwner, setAdminAccessKey, dev helpers
+      netlify/functions/api.js    # Serverless API wrapper
+  netlify.toml                # Netlify build/publish/redirects
 ```
 
-## Prerequisites
+## Local Setup
 
-- **Node.js** 18.11+ (LTS 20 recommended) — `node -v`
-- **npm** — `npm -v`
-- **MongoDB** — local Community Server ya MongoDB Atlas connection string
+### Prerequisites
+- Node.js 18.11+ (LTS 20 recommended)
+- npm
+- MongoDB (local or Atlas)
 
-## Dependencies
-
-**Backend (`server/`)** — `npm install`:
-
-| Package | Kaam |
-|---|---|
-| express, mongoose | REST API + MongoDB |
-| jsonwebtoken, bcryptjs | Admin JWT auth + password hashing |
-| helmet, cors, dotenv | Security headers, CORS, `.env` |
-| express-rate-limit | API / OTP rate limiting |
-| nodemailer | Email OTPs (SMTP) |
-
-**Frontend (`client/`)** — `npm install`: react, react-dom, react-router-dom, framer-motion, vite, @vitejs/plugin-react.
-
-## Setup & Run
-
-### 1. Backend
+### 1) Backend
 
 ```bash
 cd server
@@ -56,23 +85,43 @@ npm install
 copy .env.example .env
 ```
 
-`server/.env` me set karo: `PORT`, `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, aur real OTP ke liye `SMTP_*` + `SMS_WEBHOOK_URL` (optional `SMS_WEBHOOK_AUTH`).
+Create/update `server/.env`:
 
-Sample branches/players seed karne ke liye (admin **nahi** banta):
+```env
+PORT=5000
+MONGO_URI=mongodb://127.0.0.1:27017/snooker
+JWT_SECRET=replace-with-a-strong-secret
+CLIENT_URL=http://localhost:5173
+
+# Optional: real OTP delivery (forgot password)
+SMTP_HOST=
+SMTP_PORT=
+SMTP_SECURE=
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
+
+SMS_WEBHOOK_URL=
+SMS_WEBHOOK_AUTH=
+```
+
+Optional sample data (branches/players only):
 
 ```bash
 npm run seed
 ```
 
-Start:
+Run backend:
 
 ```bash
-npm run dev        # auto-restart
-# ya
+npm run dev
+# or
 npm start
 ```
 
-### 2. Frontend (naya terminal)
+API runs on `http://localhost:5000`.
+
+### 2) Frontend
 
 ```bash
 cd client
@@ -80,91 +129,131 @@ npm install
 npm run dev
 ```
 
-Browser: **http://localhost:5173**
+Open `http://localhost:5173`.
 
-### 3. First-Time Owner Setup (admin create karna)
+Vite proxies `/api` to `http://localhost:5000` (see `client/vite.config.js`).
 
-Admin ab seed/env se nahi banta — one-time setup se banta hai:
+## Admin / OTP Notes
 
-1. **http://localhost:5173/admin/login** kholo → **Create Owner Account**.
-2. Full name, email, Indian mobile, password (6–12 chars: upper + lower + digit + special, no space) bharo.
-3. Email aur Mobile par **dono OTP** ek saath aate hain; dono verify karo → owner Admin create + auto-login → `/admin/dashboard`.
-4. Setup phir **permanently close** ho jata hai; admin delete karne se wapas open nahi hota.
+### Real OTP (production/staging)
+Configure SMTP and SMS webhook env vars. SMS webhook receives POST JSON:
 
-#### Dev testing (OTP without SMTP/SMS)
-
-```bash
-cd server
-npm run dev:flow     # DEV_OTP_PREVIEW=1 + cleanup + server start
+```json
+{ "to": "...", "message": "...", "otp": "123456", "minutes": 5, "purpose": "..." }
 ```
 
-OTPs setup screen ke **Developer tools** panel me (aur console / `server/.dev-flow.log` me) dikhte hain. Testing ke baad sab personal data hatane ke liye:
+### Dev OTP (local testing, no real SMS/SMTP)
+From `server/`:
+
+```bash
+npm run dev:flow
+```
+
+This sets `DEV_OTP_PREVIEW=1`, cleans dev auth/setup data, and starts server. OTPs are visible in setup dev-tools panel / logs.
+
+Cleanup dev auth/setup data:
 
 ```bash
 npm run dev:cleanup
 ```
 
-`dev:flow` / `dev:cleanup` / `resetSetup` **sirf dev DB** par chalao — prod/live/main DB names par refuse karte hain.
+**Safety:** `dev:flow`, `dev:cleanup`, and reset scripts refuse DB names containing `prod`, `live`, or `main`.
 
-## Features
+## Content Management (where to update)
 
-- **Home:** cinematic hero, marquee, animated stats, branches, owner, players, gallery, contact.
-- **Branches:** campus cards — address, hours, tables, directions, Call Now, WhatsApp; seeded 3 branches "Existing Branches" me list hain.
-- **Owner:** profile avatar/name/tagline/bio/quote admin profile se live; mobile par bhi avatar dikhta hai.
-- **Players & Champions:** portraits + stats, uploads se live.
-- **Gallery:** admin se photo upload/caption/delete → website par turant.
-- **Contact:** owner se dynamic phone/email/address + enquiry form (MongoDB me save).
-- **Admin (`/admin/dashboard`):** URL-routed tabs — Overview, Enquiries, Branches, Players & Champions, Gallery, Motion Settings, Profile.
-  - **Profile:** prefilled defaults, edit + `Save Profile` (sirf save ke baad changes publish), avatar upload, email locked.
-  - **Images:** sab jagah simple **Choose Photo** upload (no URL/link typing), max 1.5 MB.
-- **Security:** JWT auth, bcrypt hashing, hashed dual OTPs, rate limiting, Helmet, one-time setup lock, audit logs.
+Use Admin Dashboard after login:
+- **Profile:** owner name/avatar/tagline/bio/quote/contact/address/shop details
+- **Branches:** add/edit/delete branch details, image, tables, map coords, WhatsApp/phone
+- **Players & Champions:** add/edit/delete profiles/stats/photos
+- **Gallery:** upload/delete/caption images
+- **Enquiries:** review status and delete
+- **Motion Settings:** enable/disable background motion
 
-## API Endpoints (prefix `/api`)
+Static fallback content (used when DB content is empty / as defaults) is in:
+- `client/src/data/club.js`
 
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| GET | `/auth/setup-status` | No | Setup open/closed |
-| POST | `/auth/setup-request-otp` | No | Dual OTP issue |
-| POST | `/auth/setup-resend-otp` | Session | Resend OTPs |
-| POST | `/auth/setup` | Session | Create owner + JWT |
-| POST | `/auth/login` | No | Admin login, JWT |
-| GET | `/auth/me` | Admin | Admin profile |
-| PUT | `/auth/profile` | Admin | Update profile (email immutable) |
-| POST | `/auth/forgot-password` | No | Reset OTP (email/mobile) |
-| POST | `/auth/verify-otp` | No | Verify reset OTP |
-| POST | `/auth/reset-password` | Token | Set new password |
-| GET | `/owner/profile` | No | Public owner info |
-| GET | `/branches` | No | Sab branches |
-| POST / PUT / DELETE | `/branches` `/branches/:id` | Admin | Branch CRUD |
-| GET | `/players` | No | Sab players |
-| POST / PUT / DELETE | `/players` `/players/:id` | Admin | Player CRUD |
-| GET | `/gallery` | No | Gallery images |
-| POST / PUT / DELETE | `/gallery` `/gallery/:id` | Admin | Gallery CRUD |
-| POST | `/enquiries` | No | Enquiry submit |
-| GET | `/enquiries` | Admin | Sab enquiries |
-| PATCH / DELETE | `/enquiries/:id` | Admin | Status / delete |
-| GET | `/stats` | Admin | Dashboard counts |
-| GET | `/auth/dev-otps` | Dev only | Preview OTPs (`DEV_OTP_PREVIEW=1`) |
+## API Overview (prefix `/api`)
 
-Admin APIs ke liye header: `Authorization: Bearer <token>`.
+### Auth / owner
+- GET /auth/admin-gate/status
+- POST /auth/admin-gate/verify (body: { accessKey })
+- POST /auth/login (requires verified gate session header)
+- GET /auth/me (admin)
+- PUT /auth/profile (admin)
+- POST /auth/forgot-password (requires gate session)
+- POST /auth/verify-otp (requires gate session)
+- POST /auth/reset-password (requires gate session)
+- GET /owner/profile (public)
 
-## Important Notes
+### Content
+- `GET/POST/PUT/DELETE /branches` (`GET` public)
+- `GET/POST/PUT/DELETE /players` (`GET` public)
+- `GET/POST/PUT/DELETE /gallery` (`GET` public)
 
-- Seeded branches (`SR Snooker Club - Branch 1/2/3`) ke address/phone **placeholder** hain — Admin Dashboard > Branches se real details edit karo.
-- Real email/mobile OTP ke liye `server/.env` me SMTP + SMS webhook configure karo; SMS webhook ko POST JSON milta hai `{ to, message, otp, minutes, purpose }`.
-- Production me `JWT_SECRET` strong rakho aur `.env` git me commit mat karna.
-- Purana detailed changelog: `30dec.md`.
+### Enquiries / dashboard
+- `POST /enquiries` (public submit)
+- `GET/PATCH/DELETE /enquiries/:id` (admin; list via `GET /enquiries`)
+- `GET /stats` (admin)
 
-## Deployment (short)
+Admin-protected routes require:
 
-- **Database:** MongoDB Atlas cluster + Network Access IP allow + `MONGO_URI`.
-- **Backend:** Render/Railway par `server` folder, env vars (`MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, SMTP/SMS), start `npm start`.
-- **Frontend:** `client` me `npm run build`, `dist/` ko Netlify/Vercel; `/api` ko backend URL par proxy karo.
+```http
+Authorization: Bearer <jwt_token>
+```
+
+## Deployment (Netlify)
+
+Configured in `netlify.toml`:
+- **Build command:** `npm --prefix client run build`
+- **Publish dir:** `client/dist`
+- **Functions dir:** `netlify/functions`
+- **Redirects:** `/api/*` -> `/.netlify/functions/api/:splat`, SPA fallback `/*` -> `/index.html`
+
+### Netlify environment variables (minimum)
+- `MONGO_URI`
+- `JWT_SECRET`
+- `CLIENT_URL` (e.g. `https://srsnooker.netlify.app`)
+
+Add SMTP/SMS vars for real OTP delivery.
+
+### Manual deploy (CLI)
+
+```bash
+cd client
+npm run build
+cd ..
+netlify deploy --prod --dir=client/dist --functions=netlify/functions
+```
+
+## QA / Review Checklist
+
+- Public pages load on desktop and mobile
+- Contact form submits successfully and enquiry appears in Admin
+- Admin login works (`/admin/login`)
+- Branch/player/gallery/profile CRUD works
+- Mobile nav opens/closes correctly
+- Motion visible on mobile (Motion ON, device Reduce Motion OFF)
+- `/api/*` calls work on deployed site
+- Images/captions/content are real (replace placeholders before final handoff)
 
 ## Troubleshooting
 
-- `MongoDB connection failed` → MongoDB chal raha hai? `MONGO_URI` sahi hai? Atlas DNS issue ho to `DNS_SERVERS=8.8.8.8,1.1.1.1`.
-- OTP nahi aa rahe → `devFlow.js` chal raha hai? ya `server/.env` me SMTP/SMS set hain?
-- Setup dobara open nahi ho raha → one-time setup permanently close hota hai; dev me `npm run dev:cleanup` chalao.
-- `Invalid email or password` → owner setup se banaya gaya account use karo (seed admin nahi hota).
-- Frontend par `Request failed` → backend port 5000 par chal raha hai?
+- **Animation not visible on mobile:** Admin > Motion Settings ON, device “Reduce motion/Remove animations” OFF, then hard refresh/clear site data.
+- **`/login` not found:** use `/admin/login`.
+- **Admin login blocked:** enter the secret access key first (set via 
+ode server/scripts/setAdminAccessKey.js).
+- **OTP not received:** configure SMTP/SMS env vars; for local dev use 
+pm run dev:flow.
+- **MongoDB connection failed:** check `MONGO_URI`, Atlas IP allowlist/network, and credentials.
+- **Admin API returns 401/403:** token expired/invalid; login again.
+- **Frontend API errors locally:** ensure backend is running on port `5000`.
+
+## Notes for Final Production Handoff
+
+- Replace placeholder branch/contact details with real business info.
+- Configure real SMTP/SMS for OTP delivery.
+- Set a strong `JWT_SECRET` in production.
+- Consider moving image storage from base64-in-Mongo to cloud storage (Cloudinary/S3/Netlify Blobs) for scale.
+- Do not commit `.env` or local log/temp files.
+
+

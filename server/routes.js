@@ -8,17 +8,17 @@ const Player = require('./models/Player');
 const GalleryImage = require('./models/GalleryImage');
 const PasswordResetOtp = require('./models/PasswordResetOtp');
 const AdminAuthLog = require('./models/AdminAuthLog');
+const AdminAccess = require('./models/AdminAccess');
 const requireAdmin = require('./middleware/auth');
 const { generateOtp, hashValue, safeEqual, maskEmail, maskPhone, normalizePhone } = require('./services/otp');
 const { sendPasswordResetOtp } = require('./services/mailer');
 const { sendPasswordResetOtpSms } = require('./services/sms');
-const setupService = require('./services/setup');
+const { signGateToken, requireAdminGate, isConfigured: gateConfigured } = require('./services/adminGate');
 const devOtp = require('./services/devOtp');
 const {
   validateFullName,
   validateEmail,
-  validateIndianMobile,
-  validatePassword
+  validateIndianMobile
 } = require('./services/validation');
 
 const router = express.Router();
@@ -144,6 +144,41 @@ async function findAdminForReset({ channel, email, phone }) {
   return { error: 'Invalid channel' };
 }
 
+async function verifyAccessKey(input) {
+  const key = str(input);
+  if (!key) return false;
+  const dbConfigured = await gateConfigured();
+  if (dbConfigured) return AdminAccess.verifyKey(key);
+  const envKey = str(process.env.ADMIN_ACCESS_KEY);
+  return !!envKey && safeEqual(hashValue(envKey), hashValue(key));
+}
+
+// ---------- ADMIN ACCESS GATE ----------
+router.get('/auth/admin-gate/status', wrap(async (req, res) => {
+  const configured = (await gateConfigured()) || !!str(process.env.ADMIN_ACCESS_KEY);
+  res.json({ success: true, configured });
+}));
+
+router.post('/auth/admin-gate/verify', wrap(async (req, res) => {
+  const configured = (await gateConfigured()) || !!str(process.env.ADMIN_ACCESS_KEY);
+  if (!configured) {
+    return res.status(503).json({ success: false, message: 'Admin access key is not configured. Ask the developer/owner to set it.' });
+  }
+  let ok = false;
+  try {
+    ok = await verifyAccessKey(req.body.accessKey);
+  } catch (e) {
+    await logAuth({ action: 'admin_gate_failed', channel: 'system', status: 'failure', req, meta: { reason: 'verify_error' } });
+    return res.status(401).json({ success: false, message: 'You are not authorised to access this' });
+  }
+  if (!ok) {
+    await logAuth({ action: 'admin_gate_failed', channel: 'system', status: 'failure', req });
+    return res.status(401).json({ success: false, message: 'You are not authorised to access this' });
+  }
+  await logAuth({ action: 'admin_gate_verified', channel: 'system', status: 'success', req });
+  res.json({ success: true, gateToken: signGateToken(), expiresInMinutes: 15 });
+}));
+
 // ---------- DEV-ONLY OTP PREVIEW ----------
 router.get('/auth/dev-otps', wrap(async (req, res) => {
   if (!devOtp.isEnabled()) return res.status(404).json({ success: false, message: 'Not found' });
@@ -157,57 +192,8 @@ router.get('/auth/dev-otps', wrap(async (req, res) => {
   });
 }));
 
-// ---------- FIRST-TIME OWNER SETUP ----------
-router.get('/auth/setup-status', wrap(async (req, res) => {
-  const setupRequired = await setupService.isSetupRequired();
-  res.json({ success: true, setupRequired });
-}));
-
-router.post('/auth/setup-request-otp', wrap(async (req, res) => {
-  const name = validateFullName(req.body.name);
-  if (name.error) return res.status(400).json({ success: false, message: name.error });
-  const email = validateEmail(req.body.email);
-  if (email.error) return res.status(400).json({ success: false, message: email.error });
-  const phone = validateIndianMobile(req.body.phone);
-  if (phone.error) return res.status(400).json({ success: false, message: phone.error });
-  const password = validatePassword(req.body.password, req.body.confirmPassword);
-  if (password.error) return res.status(400).json({ success: false, message: password.error });
-
-  if (await Admin.exists({ email: email.value })) {
-    return res.status(409).json({ success: false, message: 'This email is already registered.' });
-  }
-  if (await Admin.exists({ phone: phone.value })) {
-    return res.status(409).json({ success: false, message: 'This mobile number is already registered.' });
-  }
-
-  const result = await setupService.requestOtp({
-    input: { name: name.value, email: email.value, phone: phone.value, password: password.value },
-    req
-  });
-  res.status(result.status).json(result.body);
-}));
-
-router.post('/auth/setup-resend-otp', wrap(async (req, res) => {
-  const sessionId = str(req.body.sessionId);
-  if (!sessionId) return res.status(400).json({ success: false, message: 'Setup session is required.' });
-  const result = await setupService.resendOtp({ sessionId, channel: str(req.body.channel), req });
-  res.status(result.status).json(result.body);
-}));
-
-router.post('/auth/setup', wrap(async (req, res) => {
-  const sessionId = str(req.body.sessionId);
-  if (!sessionId) return res.status(400).json({ success: false, message: 'Setup session is required.' });
-  const emailOtp = req.body.emailOtp !== undefined ? str(req.body.emailOtp) : undefined;
-  const mobileOtp = req.body.mobileOtp !== undefined ? str(req.body.mobileOtp) : undefined;
-  if (emailOtp === undefined && mobileOtp === undefined) {
-    return res.status(400).json({ success: false, message: 'Enter the email and mobile OTPs.' });
-  }
-  const result = await setupService.verifyAndCreate({ sessionId, emailOtp, mobileOtp, req });
-  res.status(result.status).json(result.body);
-}));
-
 // ---------- AUTH ----------
-router.post('/auth/login', wrap(async (req, res) => {
+router.post('/auth/login', requireAdminGate, wrap(async (req, res) => {
   const email = str(req.body.email).toLowerCase();
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
@@ -278,7 +264,7 @@ router.get('/owner/profile', wrap(async (req, res) => {
   res.json({ success: true, owner: admin ? publicProfilePayload(admin) : null });
 }));
 
-router.post('/auth/forgot-password', wrap(async (req, res) => {
+router.post('/auth/forgot-password', requireAdminGate, wrap(async (req, res) => {
   const channel = str(req.body.channel) === 'mobile' ? 'mobile' : str(req.body.channel) === 'email' ? 'email' : '';
   const { admin, destination, destinationMasked, error } = await findAdminForReset({ channel, email: req.body.email, phone: req.body.phone });
   if (error) return res.status(400).json({ message: error });
@@ -329,7 +315,7 @@ router.post('/auth/forgot-password', wrap(async (req, res) => {
   }
 }));
 
-router.post('/auth/verify-otp', wrap(async (req, res) => {
+router.post('/auth/verify-otp', requireAdminGate, wrap(async (req, res) => {
   const channel = str(req.body.channel) === 'mobile' ? 'mobile' : str(req.body.channel) === 'email' ? 'email' : '';
   const otp = str(req.body.otp);
   const { admin, destinationMasked, error } = await findAdminForReset({ channel, email: req.body.email, phone: req.body.phone });
@@ -367,7 +353,7 @@ router.post('/auth/verify-otp', wrap(async (req, res) => {
   res.json({ message: 'OTP verified.', resetToken, expiresInMinutes: RESET_EXP_MIN });
 }));
 
-router.post('/auth/reset-password', wrap(async (req, res) => {
+router.post('/auth/reset-password', requireAdminGate, wrap(async (req, res) => {
   const resetToken = str(req.body.resetToken);
   const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
   const confirmPassword = typeof req.body.confirmPassword === 'string' ? req.body.confirmPassword : '';
@@ -520,12 +506,17 @@ router.delete('/gallery/:id', requireAdmin, wrap(async (req, res) => {
 
 // ---------- ENQUIRIES ----------
 router.post('/enquiries', wrap(async (req, res) => {
+  const website = str(req.body.website);
+  if (website) return res.status(400).json({ message: 'Invalid submission' });
+
   const data = {
     name: str(req.body.name),
     email: str(req.body.email).toLowerCase(),
     phone: str(req.body.phone),
     message: str(req.body.message),
-    branch: str(req.body.branch)
+    branch: str(req.body.branch),
+    service: str(req.body.service),
+    preferredTime: str(req.body.preferredTime)
   };
 
   if (!data.name || data.name.length > 100) {
@@ -534,9 +525,14 @@ router.post('/enquiries', wrap(async (req, res) => {
   if (!isEmail(data.email)) {
     return res.status(400).json({ message: 'Please enter a valid email address' });
   }
+  if (data.phone && data.phone.length > 20) {
+    return res.status(400).json({ message: 'Please enter a valid phone number' });
+  }
   if (data.message.length < 5 || data.message.length > 1000) {
     return res.status(400).json({ message: 'Message must be between 5 and 1000 characters' });
   }
+  if (data.service.length > 80) return res.status(400).json({ message: 'Invalid service selection' });
+  if (data.preferredTime.length > 80) return res.status(400).json({ message: 'Preferred time is too long' });
 
   const enquiry = await Enquiry.create(data);
   res.status(201).json({ message: 'Thank you! We will contact you soon.', id: enquiry._id });
