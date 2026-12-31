@@ -108,6 +108,7 @@ export default function App() {
           <Route path="/players_champions" element={<Players />} />
           <Route path="/gallery" element={<Gallery />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/login" element={<Navigate to="/admin/login" replace />} />
           <Route path="/admin/login" element={<Login />} />
           <Route path="/admin/setup" element={<AdminSetup />} />
           <Route path="/admin/forgot-password" element={<ForgotPassword />} />
